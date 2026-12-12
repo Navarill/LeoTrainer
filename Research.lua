@@ -104,12 +104,19 @@ local function canIResearchItem(itemLink)
 end
 
 function Research.CanItemBeResearched(bagId, slotIndex, itemLink, craftSkill)
-    if not FCOIS then return false end
+    if IsItemPlayerLocked(bagId, slotIndex) then return false end
 
     if itemLink == nil then itemLink = GetItemLink(bagId, slotIndex) end
 
     local itemType = GetItemType(bagId, slotIndex)
     if itemType ~= ITEMTYPE_ARMOR and itemType ~= ITEMTYPE_WEAPON and itemType ~= ITEMTYPE_TRINKET then return false end
+
+    local uid = LeoTrainer.GetItemUniqueIdString and LeoTrainer.GetItemUniqueIdString(bagId, slotIndex)
+    if uid and LeoTrainer.data and LeoTrainer.data.reservations and LeoTrainer.data.reservations[uid] then
+        return true
+    end
+
+    if not FCOIS then return false end
 
     if FCOIS.IsIconEnabled(FCOIS_CON_ICON_RESEARCH) and not FCOIS.IsMarked(bagId, slotIndex, FCOIS_CON_ICON_RESEARCH) then
         return false
@@ -140,7 +147,9 @@ function Research.ScanBags()
     end
     for _, bagId in ipairs(bags) do
         for slotIndex = 0, GetBagSize(bagId) - 1 do
-            if GetItemId(bagId, slotIndex) ~= 0 then
+            if GetItemId(bagId, slotIndex) ~= 0
+                and not IsItemPlayerLocked(bagId, slotIndex)
+                and not (FCOIS and FCOIS.IsMarked(bagId, slotIndex, FCOIS_CON_ICON_LOCK)) then
                 local itemLink = GetItemLink(bagId, slotIndex, LINK_STYLE_BRACKETS)
                 local craftSkill, line, trait = LeoTrainer.research.GetResearchData(itemLink)
                 if craftSkill and LeoTrainer.research.CanItemBeResearched(bagId, slotIndex, itemLink, craftSkill) then
@@ -169,7 +178,9 @@ function Research.ScanBagsUnfiltered()
     end
     for _, bagId in ipairs(bags) do
         for slotIndex = 0, GetBagSize(bagId) - 1 do
-            if GetItemId(bagId, slotIndex) ~= 0 then
+            if GetItemId(bagId, slotIndex) ~= 0
+                and not IsItemPlayerLocked(bagId, slotIndex)
+                and not (FCOIS and FCOIS.IsMarked(bagId, slotIndex, FCOIS_CON_ICON_LOCK)) then
                 local itemLink = GetItemLink(bagId, slotIndex, LINK_STYLE_BRACKETS)
                 local craftSkill, line, trait = LeoTrainer.research.GetResearchData(itemLink)
                 if craftSkill then
@@ -213,6 +224,7 @@ function Research.HandleItem(bagId, slotIndex, itemLink, craftSkill)
         craftSkill = craftSkill,
         line = line,
         trait = trait,
+        uid = LeoTrainer.GetItemUniqueIdString and LeoTrainer.GetItemUniqueIdString(bagId, slotIndex),
         selected = false,
         isResearching = false
     })
@@ -232,6 +244,9 @@ function Research.OnResearchComplete(_, craftSkill)
     local researching, total = LeoAltholic.GetResearchCounters(craftSkill)
     for j, data in pairs(Research.queue) do
         if data.isResearching == true then
+            if data.uid and LeoTrainer.data and LeoTrainer.data.reservations then
+                LeoTrainer.data.reservations[data.uid] = nil
+            end
             table.remove(Research.queue, j)
             break
         end
@@ -263,6 +278,25 @@ local function OnResearchTimeout(craftSkill)
 end
 
 local lineList
+
+local function startResearchItem(craftSkill, charLines, lineIdx, queueIdx, data)
+    charLines[lineIdx].added = true
+    local itemLink = GetItemLink(data.bagId, data.slotIndex, LINK_STYLE_BRACKETS)
+    local traitType = GetItemLinkTraitInfo(itemLink)
+    local traitName = GetString("SI_ITEMTRAITTYPE", traitType)
+    local message = zo_strformat("<<1>> <<2>> (<<3>>)",
+        GetString(SI_GAMEPAD_SMITHING_CURRENT_RESEARCH_HEADER),
+        itemLink,
+        traitName)
+    LeoTrainer.log(message)
+
+    EVENT_MANAGER:RegisterForUpdate(LeoTrainer.name .. ".ResearchTimeout", 2000, OnResearchTimeout(craftSkill))
+    EVENT_MANAGER:RegisterForEvent(LeoTrainer.name, EVENT_CRAFT_COMPLETED, Research.OnResearchComplete)
+
+    Research.isResearching = true
+    Research.queue[queueIdx].isResearching = true
+    ResearchSmithingTrait(data.bagId, data.slotIndex)
+end
 
 function Research.ResearchNext(craftSkill)
     Research.isResearching = false
@@ -297,27 +331,30 @@ function Research.ResearchNext(craftSkill)
 
     if lineList == nil then lineList = LeoTrainer.GetPriorityLineList(myId, craftSkill) end
     local charLines = lineList and lineList[myId] and lineList[myId][craftSkill]
+    local reservations = LeoTrainer.data and LeoTrainer.data.reservations or {}
+
     if charLines then
+        -- Pass 1: Items explicitly reserved for this character
         for i, lineData in ipairs(charLines) do
             if not lineData.added and not lineData.isResearching then
                 for j, data in pairs(Research.queue) do
-                    if lineData.line == data.line then
-                        charLines[i].added = true
-                        local itemLink = GetItemLink(data.bagId, data.slotIndex, LINK_STYLE_BRACKETS)
-                        local traitType = GetItemLinkTraitInfo(itemLink)
-                        local traitName = GetString("SI_ITEMTRAITTYPE", traitType)
-                        local message = zo_strformat("<<1>> <<2>> (<<3>>)",
-                            GetString(SI_GAMEPAD_SMITHING_CURRENT_RESEARCH_HEADER),
-                            itemLink,
-                            traitName)
-                        LeoTrainer.log(message)
+                    local res = data.uid and reservations[data.uid]
+                    if lineData.line == data.line and res and res.trainee == myId then
+                        startResearchItem(craftSkill, charLines, i, j, data)
+                        return
+                    end
+                end
+            end
+        end
 
-                        EVENT_MANAGER:RegisterForUpdate(LeoTrainer.name .. ".ResearchTimeout", 2000, OnResearchTimeout(craftSkill))
-                        EVENT_MANAGER:RegisterForEvent(LeoTrainer.name, EVENT_CRAFT_COMPLETED, Research.OnResearchComplete)
-
-                        Research.isResearching = true
-                        Research.queue[j].isResearching = true
-                        ResearchSmithingTrait(data.bagId, data.slotIndex)
+        -- Pass 2: Unreserved items (or items reserved for "Anyone"), never poaching another alt's reservation
+        for i, lineData in ipairs(charLines) do
+            if not lineData.added and not lineData.isResearching then
+                for j, data in pairs(Research.queue) do
+                    local res = data.uid and reservations[data.uid]
+                    local reservedForOther = res and res.trainee and res.trainee ~= "Anyone" and res.trainee ~= myId
+                    if lineData.line == data.line and not reservedForOther then
+                        startResearchItem(craftSkill, charLines, i, j, data)
                         return
                     end
                 end

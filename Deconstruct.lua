@@ -12,6 +12,11 @@ local Deconstruct = {
 }
 
 function Deconstruct.CanItemBeDeconstructed(bagId, slotIndex, itemLink, craftSkill)
+    local uid = LeoTrainer.GetItemUniqueIdString and LeoTrainer.GetItemUniqueIdString(bagId, slotIndex)
+    if uid and LeoTrainer.data and LeoTrainer.data.reservations and LeoTrainer.data.reservations[uid] then
+        return false
+    end
+
     if not FCOIS then return false end
 
     if itemLink == nil then itemLink = GetItemLink(bagId, slotIndex) end

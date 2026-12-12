@@ -1,5 +1,64 @@
 local initialized = false
 
+function LeoTrainer.GetItemUniqueIdString(bagId, slotIndex)
+    if not bagId or not slotIndex then return nil end
+    local id64 = GetItemUniqueId(bagId, slotIndex)
+    if not id64 or id64 == 0 then return nil end
+    return Id64ToString(id64)
+end
+
+function LeoTrainer.PruneReservations()
+    if not LeoTrainer.data or not LeoTrainer.data.reservations then return end
+
+    local inBackpack = {}
+    local inBank = {}
+    local bankBags = { BAG_BANK }
+    if IsESOPlusSubscriber() then
+        table.insert(bankBags, BAG_SUBSCRIBER_BANK)
+    end
+
+    for slotIndex = 0, GetBagSize(BAG_BACKPACK) - 1 do
+        if GetItemId(BAG_BACKPACK, slotIndex) ~= 0 then
+            local uid = LeoTrainer.GetItemUniqueIdString(BAG_BACKPACK, slotIndex)
+            if uid then inBackpack[uid] = true end
+        end
+    end
+
+    for _, bagId in ipairs(bankBags) do
+        for slotIndex = 0, GetBagSize(bagId) - 1 do
+            if GetItemId(bagId, slotIndex) ~= 0 then
+                local uid = LeoTrainer.GetItemUniqueIdString(bagId, slotIndex)
+                if uid then inBank[uid] = true end
+            end
+        end
+    end
+
+    local myId = GetCurrentCharacterId()
+    local toRemove = {}
+
+    for uid, res in pairs(LeoTrainer.data.reservations) do
+        if inBank[uid] then
+            res.inBank = true
+        end
+
+        local missingFromBank = res.inBank and not inBank[uid] and not inBackpack[uid]
+        local missingFromCrafter = (res.craftedBy == myId) and not inBackpack[uid] and not inBank[uid]
+
+        if missingFromBank or missingFromCrafter then
+            table.insert(toRemove, uid)
+        elseif res.trainee and res.trainee ~= "Anyone" then
+            local traineeChar = LeoAltholic.GetCharById(res.trainee)
+            if traineeChar and LeoTrainer.IsTraitKnownOrFinished(traineeChar, res.craft, res.line, res.trait) then
+                res.trainee = "Anyone"
+            end
+        end
+    end
+
+    for _, uid in ipairs(toRemove) do
+        LeoTrainer.data.reservations[uid] = nil
+    end
+end
+
 function LeoTrainer.IsInUsableStation()
     local station = GetCraftingInteractionType()
 
@@ -23,8 +82,21 @@ function LeoTrainer.LLC_Completed(event, station, result)
 
     if result.Requester ~= LeoTrainer.name then return end
 
-    if LeoTrainer.data.craftQueue[result.reference] then
-        LeoTrainer.data.craftQueue[result.reference].crafted = true
+    local queueData = LeoTrainer.data.craftQueue[result.reference]
+    if queueData then
+        queueData.crafted = true
+        local uid = LeoTrainer.GetItemUniqueIdString(result.bag, result.slot)
+        if uid then
+            LeoTrainer.data.reservations = LeoTrainer.data.reservations or {}
+            LeoTrainer.data.reservations[uid] = {
+                trainee = queueData.trainee or "Anyone",
+                craftedBy = GetCurrentCharacterId(),
+                craft = queueData.craft,
+                line = queueData.line,
+                trait = queueData.trait,
+                inBank = false,
+            }
+        end
     end
     LeoTrainer.ui.queueScroll:RefreshData()
 
@@ -86,18 +158,6 @@ function LeoTrainer.stationEnter(craftSkill, sameStation)
     LeoTrainer.stage = LEOTRAINER_STAGE_RESEARCH
 
     LeoTrainer.continueAtStation(craftSkill)
-end
-
-function LeoTrainer.setTrackingSkill(charId, craftSkill, value)
-    if not charId then return end
-    LeoTrainer.data.trackedTraits[charId] = LeoTrainer.data.trackedTraits[charId] or {}
-    LeoTrainer.data.trackedTraits[charId][craftSkill] = value
-end
-
-function LeoTrainer.setFillSlotWithSkill(charId, craftSkill, value)
-    if not charId then return end
-    LeoTrainer.data.fillSlot[charId] = LeoTrainer.data.fillSlot[charId] or {}
-    LeoTrainer.data.fillSlot[charId][craftSkill] = value
 end
 
 function LeoTrainer.stationExit(_, craftSkill)
@@ -284,6 +344,8 @@ function LeoTrainer.GetPriorityLineList(charIdFilter, craftSkillFilter)
 end
 
 function LeoTrainer.ScanBags(craftSkill)
+    LeoTrainer.PruneReservations()
+
     local shouldResearch = LeoTrainer.research.ShouldResearch(craftSkill)
     local shouldDeconstruct = LeoTrainer.deconstruct.ShouldDeconstruct(craftSkill)
     local list = {}
@@ -319,6 +381,7 @@ function LeoTrainer.isTrackingSkill(charId, craftId)
 end
 
 function LeoTrainer.setTrackingSkill(charId, craftId, tracking)
+    if not charId then return end
     LeoTrainer.data.trackedTraits[charId] = LeoTrainer.data.trackedTraits[charId] or {}
     LeoTrainer.data.trackedTraits[charId][craftId] = tracking
 end
@@ -328,6 +391,7 @@ function LeoTrainer.canFillSlotWithSkill(charId, craftId)
 end
 
 function LeoTrainer.setFillSlotWithSkill(charId, craftId, tracking)
+    if not charId then return end
     LeoTrainer.data.fillSlot[charId] = LeoTrainer.data.fillSlot[charId] or {}
     LeoTrainer.data.fillSlot[charId][craftId] = tracking
 end
@@ -440,6 +504,7 @@ function LeoTrainer.InitSavedVars()
 
     migrateLegacySavedVars(worldName)
 
+    LeoTrainer.data.reservations = LeoTrainer.data.reservations or {}
     LeoTrainer.settings.loaded = true
     LeoTrainer.data.loaded = true
 end

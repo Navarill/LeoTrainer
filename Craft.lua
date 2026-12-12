@@ -103,7 +103,7 @@ local function addItemToLLC(queueIndex, data)
         return false
     end
 
-    data.itemStyleId = Craft.MaxStyle(data.line)
+    data.itemStyleId = Craft.MaxStyle(data.patternIndex)
 
     if data.itemStyleId == -1 and data.craft ~= CRAFTING_TYPE_JEWELRYCRAFTING then
         LeoTrainer.log("Not enough known style material.")
@@ -181,6 +181,7 @@ function Craft.RemoveCraftedFromQueue(craftSkill)
 end
 
 function Craft.OnStationExit(craftSkill)
+    Craft.isCrafting = false
     Craft.RemoveCraftedFromQueue(craftSkill)
 end
 

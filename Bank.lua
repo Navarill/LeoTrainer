@@ -65,6 +65,10 @@ ProcessNextDeposit = function()
     local itemLink = GetItemLink(entry.sourceBag, entry.sourceSlot, LINK_STYLE_BRACKETS)
     LeoTrainer.log("Depositing " .. itemLink)
 
+    if entry.uid and LeoTrainer.data and LeoTrainer.data.reservations and LeoTrainer.data.reservations[entry.uid] then
+        LeoTrainer.data.reservations[entry.uid].inBank = true
+    end
+
     -- Fallback timer in case a move is blocked and never fires a slot update
     EVENT_MANAGER:RegisterForUpdate(EVENT_NAMESPACE .. "DepositTick", 600, ProcessNextDeposit)
 
@@ -97,16 +101,19 @@ local function ScanAndQueueBackpack()
 
     for slotIndex = 0, bagSize - 1 do
         if GetItemId(BAG_BACKPACK, slotIndex) ~= 0 then
+            local uid = LeoTrainer.GetItemUniqueIdString and LeoTrainer.GetItemUniqueIdString(BAG_BACKPACK, slotIndex)
+            local isReserved = uid and LeoTrainer.data and LeoTrainer.data.reservations and LeoTrainer.data.reservations[uid] ~= nil
             local itemLink = GetItemLink(BAG_BACKPACK, slotIndex, LINK_STYLE_BRACKETS)
             local craftSkill = LeoTrainer.research.GetResearchData(itemLink)
 
-            if craftSkill and LeoTrainer.research.CanItemBeResearched(BAG_BACKPACK, slotIndex, itemLink, craftSkill) then
+            if isReserved or (craftSkill and LeoTrainer.research.CanItemBeResearched(BAG_BACKPACK, slotIndex, itemLink, craftSkill)) then
                 local _, stackCount = GetItemInfo(BAG_BACKPACK, slotIndex)
                 items[#items + 1] = {
                     sourceBag = BAG_BACKPACK,
                     sourceSlot = slotIndex,
                     stackCount = stackCount or 1,
                     itemLink = itemLink,
+                    uid = uid,
                 }
             end
         end
