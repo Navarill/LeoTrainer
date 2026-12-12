@@ -180,7 +180,27 @@ function Craft.RemoveCraftedFromQueue(craftSkill)
     LeoTrainer.LLC:cancelItem(craftSkill)
 end
 
+local WAIT_UPDATE_NAME = "LeoTrainer_WaitForStationIdle"
+
+local function startCraftWhenIdle(craftSkill)
+    EVENT_MANAGER:UnregisterForUpdate(WAIT_UPDATE_NAME)
+
+    if GetCraftingInteractionType() ~= craftSkill then
+        return
+    end
+
+    if IsPerformingCraftProcess() then
+        EVENT_MANAGER:RegisterForUpdate(WAIT_UPDATE_NAME, 250, function()
+            startCraftWhenIdle(craftSkill)
+        end)
+        return
+    end
+
+    Craft.StartCraft(craftSkill)
+end
+
 function Craft.OnStationExit(craftSkill)
+    EVENT_MANAGER:UnregisterForUpdate(WAIT_UPDATE_NAME)
     Craft.isCrafting = false
     Craft.RemoveCraftedFromQueue(craftSkill)
 end
@@ -203,7 +223,9 @@ function Craft.OnStationEnter(craftSkill)
     Craft.isCrafting = false
 
     if #LeoTrainer.data.craftQueue > 0 and LeoTrainer.settings.craft.auto then
-        Craft.StartCraft(craftSkill)
+        EVENT_MANAGER:RegisterForUpdate(WAIT_UPDATE_NAME, 300, function()
+            startCraftWhenIdle(craftSkill)
+        end)
         return
     end
 
