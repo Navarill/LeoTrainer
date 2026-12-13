@@ -3,7 +3,16 @@ LeoTrainer.bank = Bank
 
 local depositQueue = {}
 local isDepositing = false
+local bankOpen = false
+local pendingMove = nil
+local lastBankActivity = 0
 local EVENT_NAMESPACE = "LeoTrainerBank"
+
+local IDLE_POLL_MS = 150
+local IDLE_QUIET_MS = 500
+local MOVE_DELAY_MS = 120
+local MOVE_TIMEOUT_MS = 800
+local MAX_RETRIES = 3
 
 local function FindNextFreeBankSlot()
     local bankSlot = FindFirstEmptySlotInBag(BAG_BANK)
@@ -21,8 +30,15 @@ local function FindNextFreeBankSlot()
     return nil, nil
 end
 
+local function StopIdleWait()
+    EVENT_MANAGER:UnregisterForUpdate(EVENT_NAMESPACE .. "IdlePoll")
+    EVENT_MANAGER:UnregisterForEvent(EVENT_NAMESPACE .. "IdleWatch", EVENT_INVENTORY_SINGLE_SLOT_UPDATE)
+end
+
 local function StopDepositQueue()
+    StopIdleWait()
     depositQueue = {}
+    pendingMove = nil
     isDepositing = false
     EVENT_MANAGER:UnregisterForUpdate(EVENT_NAMESPACE .. "DepositTick")
     EVENT_MANAGER:UnregisterForEvent(EVENT_NAMESPACE, EVENT_INVENTORY_SINGLE_SLOT_UPDATE)
@@ -30,15 +46,47 @@ end
 
 local ProcessNextDeposit
 
+local function OnDepositTimeout()
+    EVENT_MANAGER:UnregisterForUpdate(EVENT_NAMESPACE .. "DepositTick")
+    if not pendingMove or not bankOpen then return end
+
+    local entry = pendingMove.entry
+    pendingMove = nil
+
+    -- If the item is still in the backpack, ESO dropped or rate-limited the move; retry it
+    if GetItemId(entry.sourceBag, entry.sourceSlot) ~= 0 and (entry.retries or 0) < MAX_RETRIES then
+        entry.retries = (entry.retries or 0) + 1
+        table.insert(depositQueue, 1, entry)
+    end
+
+    zo_callLater(ProcessNextDeposit, 150)
+end
+
 local function OnBankSlotUpdated(_, bagId, slotId)
-    if bagId ~= BAG_BANK and bagId ~= BAG_SUBSCRIBER_BANK then
+    if not pendingMove then return end
+    if bagId ~= pendingMove.destBag or slotId ~= pendingMove.destSlot then
         return
     end
+
+    local entry = pendingMove.entry
+    pendingMove = nil
     EVENT_MANAGER:UnregisterForUpdate(EVENT_NAMESPACE .. "DepositTick")
-    zo_callLater(ProcessNextDeposit, 50)
+
+    if entry.uid and LeoTrainer.data and LeoTrainer.data.reservations and LeoTrainer.data.reservations[entry.uid] then
+        LeoTrainer.data.reservations[entry.uid].inBank = true
+    end
+
+    zo_callLater(ProcessNextDeposit, MOVE_DELAY_MS)
 end
 
 ProcessNextDeposit = function()
+    if not bankOpen then
+        StopDepositQueue()
+        return
+    end
+
+    if pendingMove then return end
+
     if #depositQueue == 0 then
         StopDepositQueue()
         return
@@ -62,15 +110,19 @@ ProcessNextDeposit = function()
         return
     end
 
-    local itemLink = GetItemLink(entry.sourceBag, entry.sourceSlot, LINK_STYLE_BRACKETS)
-    LeoTrainer.log("Depositing " .. itemLink)
-
-    if entry.uid and LeoTrainer.data and LeoTrainer.data.reservations and LeoTrainer.data.reservations[entry.uid] then
-        LeoTrainer.data.reservations[entry.uid].inBank = true
+    if (entry.retries or 0) == 0 then
+        local itemLink = GetItemLink(entry.sourceBag, entry.sourceSlot, LINK_STYLE_BRACKETS)
+        LeoTrainer.log("Depositing " .. itemLink)
     end
 
-    -- Fallback timer in case a move is blocked and never fires a slot update
-    EVENT_MANAGER:RegisterForUpdate(EVENT_NAMESPACE .. "DepositTick", 600, ProcessNextDeposit)
+    pendingMove = {
+        entry = entry,
+        destBag = destBag,
+        destSlot = destSlot,
+    }
+
+    -- Fallback timer in case a move is dropped or rate-limited and never fires a slot update
+    EVENT_MANAGER:RegisterForUpdate(EVENT_NAMESPACE .. "DepositTick", MOVE_TIMEOUT_MS, OnDepositTimeout)
 
     if IsProtectedFunction("RequestMoveItem") then
         CallSecureProtected("RequestMoveItem", entry.sourceBag, entry.sourceSlot, destBag, destSlot, entry.stackCount)
@@ -94,7 +146,7 @@ function Bank.StartDepositQueue(items)
 end
 
 local function ScanAndQueueBackpack()
-    if not LeoTrainer.research then return end
+    if not bankOpen or not LeoTrainer.research then return end
 
     local items = {}
     local bagSize = GetBagSize(BAG_BACKPACK)
@@ -124,6 +176,28 @@ local function ScanAndQueueBackpack()
     end
 end
 
+local function WaitForBankIdle()
+    StopIdleWait()
+    lastBankActivity = GetGameTimeMilliseconds()
+
+    EVENT_MANAGER:RegisterForEvent(EVENT_NAMESPACE .. "IdleWatch", EVENT_INVENTORY_SINGLE_SLOT_UPDATE, function(_, bagId)
+        if bagId == BAG_BANK or bagId == BAG_SUBSCRIBER_BANK or bagId == BAG_BACKPACK then
+            lastBankActivity = GetGameTimeMilliseconds()
+        end
+    end)
+
+    EVENT_MANAGER:RegisterForUpdate(EVENT_NAMESPACE .. "IdlePoll", IDLE_POLL_MS, function()
+        if not bankOpen then
+            StopIdleWait()
+            return
+        end
+        if GetGameTimeMilliseconds() - lastBankActivity >= IDLE_QUIET_MS then
+            StopIdleWait()
+            ScanAndQueueBackpack()
+        end
+    end)
+end
+
 function Bank.OnOpenBank(_, bankBag)
     if bankBag ~= BAG_BANK then
         return
@@ -133,11 +207,12 @@ function Bank.OnOpenBank(_, bankBag)
         return
     end
 
-    -- Brief delay lets PA Banking and FCOIS finish their bank-open hooks first
-    zo_callLater(ScanAndQueueBackpack, 300)
+    bankOpen = true
+    WaitForBankIdle()
 end
 
 function Bank.OnCloseBank()
+    bankOpen = false
     StopDepositQueue()
 end
 

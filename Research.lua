@@ -381,15 +381,21 @@ function Research.OnStationEnter(craftSkill)
         KEYBIND_STRIP:AddKeybindButtonGroup(Research.keybindStripDescriptor)
     end
 
-    if #Research.queue == 0 or not LeoTrainer.settings.research.auto then
+    local researching, total = LeoAltholic.GetResearchCounters(craftSkill)
+    if #Research.queue == 0 or not LeoTrainer.settings.research.auto or researching >= total then
         LeoTrainer.nextStage()
         return
     end
 
-    Research.ResearchNext(craftSkill)
+    LeoTrainer.SetPAAutoExitSuppressed(true)
+    LeoTrainer.WaitForStationIdle(craftSkill, function()
+        Research.ResearchNext(craftSkill)
+    end)
 end
 
 function Research.OnStationExit(craftSkill)
+    LeoTrainer.StopStationIdleWait()
+    LeoTrainer.SetPAAutoExitSuppressed(false)
     EVENT_MANAGER:UnregisterForUpdate(LeoTrainer.name .. ".ResearchTimeout")
     EVENT_MANAGER:UnregisterForEvent(LeoTrainer.name, EVENT_CRAFT_COMPLETED)
     KEYBIND_STRIP:RemoveKeybindButtonGroup(Research.keybindStripDescriptor)

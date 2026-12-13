@@ -119,6 +119,62 @@ function LeoTrainer.nextStage(moreDelay)
     end
 end
 
+local PA_WAIT_UPDATE_NAME = "LeoTrainerStationIdleWait"
+local suppressPAAutoExit = false
+local paAutoExitHooked = false
+local stationIdleConfirmed = false
+
+function LeoTrainer.HasPAWorker()
+    return PersonalAssistant
+        and PersonalAssistant.MenuFunctions
+        and PersonalAssistant.MenuFunctions.PAWorker
+        and PersonalAssistant.MenuFunctions.PAWorker.getAutoExitCraftingSetting ~= nil
+end
+
+function LeoTrainer.SetPAAutoExitSuppressed(suppress)
+    suppressPAAutoExit = suppress
+    if not paAutoExitHooked and LeoTrainer.HasPAWorker() then
+        local paWorkerMenu = PersonalAssistant.MenuFunctions.PAWorker
+        local origGetAutoExit = paWorkerMenu.getAutoExitCraftingSetting
+        paWorkerMenu.getAutoExitCraftingSetting = function(...)
+            if suppressPAAutoExit then return false end
+            return origGetAutoExit(...)
+        end
+        paAutoExitHooked = true
+    end
+end
+
+function LeoTrainer.StopStationIdleWait()
+    EVENT_MANAGER:UnregisterForUpdate(PA_WAIT_UPDATE_NAME)
+end
+
+function LeoTrainer.WaitForStationIdle(craftSkill, onReady)
+    LeoTrainer.StopStationIdleWait()
+    if stationIdleConfirmed or not LeoTrainer.HasPAWorker() then
+        stationIdleConfirmed = true
+        onReady()
+        return
+    end
+
+    local idleTicks = 0
+    EVENT_MANAGER:RegisterForUpdate(PA_WAIT_UPDATE_NAME, 250, function()
+        if GetCraftingInteractionType() ~= craftSkill then
+            LeoTrainer.StopStationIdleWait()
+            return
+        end
+        if IsPerformingCraftProcess() then
+            idleTicks = 0
+            return
+        end
+        idleTicks = idleTicks + 1
+        if idleTicks >= 4 then
+            LeoTrainer.StopStationIdleWait()
+            stationIdleConfirmed = true
+            onReady()
+        end
+    end)
+end
+
 function LeoTrainer.continueAtStation(craftSkill)
     if LeoTrainer.stage == LEOTRAINER_STAGE_RESEARCH then
         LeoTrainer.ui.OnStationEnter(craftSkill)
@@ -137,6 +193,7 @@ function LeoTrainer.continueAtStation(craftSkill)
     end
 
     if LeoTrainer.stage == LEOTRAINER_STAGE_DONE then
+        LeoTrainer.SetPAAutoExitSuppressed(false)
         zo_callLater(function() LeoTrainer.craft.TryWritCreator(craftSkill) end, 10)
         return
     end
@@ -157,6 +214,7 @@ function LeoTrainer.stationEnter(craftSkill, sameStation)
 
     LeoTrainer.stage = LEOTRAINER_STAGE_RESEARCH
 
+    stationIdleConfirmed = false
     LeoTrainer.continueAtStation(craftSkill)
 end
 
