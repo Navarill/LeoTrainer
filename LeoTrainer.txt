@@ -1,5 +1,5 @@
 ## Title: Leo's Trainer
-## Author: LeandroSilva
+## Author: LeandroSilva (updated by Navarill)
 ## Version: 2.3.0
 ## AddOnVersion: 230
 ## APIVersion: 101051 101052
