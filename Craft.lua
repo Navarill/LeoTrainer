@@ -180,27 +180,56 @@ function Craft.RemoveCraftedFromQueue(craftSkill)
     LeoTrainer.LLC:cancelItem(craftSkill)
 end
 
+local suppressPAAutoExit = false
+local paAutoExitHooked = false
+
+local function setPAAutoExitSuppressed(suppress)
+    suppressPAAutoExit = suppress
+    if not paAutoExitHooked
+        and PersonalAssistant
+        and PersonalAssistant.MenuFunctions
+        and PersonalAssistant.MenuFunctions.PAWorker
+        and PersonalAssistant.MenuFunctions.PAWorker.getAutoExitCraftingSetting then
+        local paWorkerMenu = PersonalAssistant.MenuFunctions.PAWorker
+        local origGetAutoExit = paWorkerMenu.getAutoExitCraftingSetting
+        paWorkerMenu.getAutoExitCraftingSetting = function(...)
+            if suppressPAAutoExit then return false end
+            return origGetAutoExit(...)
+        end
+        paAutoExitHooked = true
+    end
+end
+
 local WAIT_UPDATE_NAME = "LeoTrainer_WaitForStationIdle"
+local IDLE_POLL_MS = 250
+local REQUIRED_IDLE_CHECKS = 4 -- 1.0s of continuous idle to bridge gaps between PA steps
 
-local function startCraftWhenIdle(craftSkill)
+local function waitForStationIdle(craftSkill)
+    local idleCount = 0
+
     EVENT_MANAGER:UnregisterForUpdate(WAIT_UPDATE_NAME)
+    EVENT_MANAGER:RegisterForUpdate(WAIT_UPDATE_NAME, IDLE_POLL_MS, function()
+        if GetCraftingInteractionType() ~= craftSkill then
+            EVENT_MANAGER:UnregisterForUpdate(WAIT_UPDATE_NAME)
+            return
+        end
 
-    if GetCraftingInteractionType() ~= craftSkill then
-        return
-    end
+        if IsPerformingCraftProcess() then
+            idleCount = 0
+            return
+        end
 
-    if IsPerformingCraftProcess() then
-        EVENT_MANAGER:RegisterForUpdate(WAIT_UPDATE_NAME, 250, function()
-            startCraftWhenIdle(craftSkill)
-        end)
-        return
-    end
-
-    Craft.StartCraft(craftSkill)
+        idleCount = idleCount + 1
+        if idleCount >= REQUIRED_IDLE_CHECKS then
+            EVENT_MANAGER:UnregisterForUpdate(WAIT_UPDATE_NAME)
+            Craft.StartCraft(craftSkill)
+        end
+    end)
 end
 
 function Craft.OnStationExit(craftSkill)
     EVENT_MANAGER:UnregisterForUpdate(WAIT_UPDATE_NAME)
+    setPAAutoExitSuppressed(false)
     Craft.isCrafting = false
     Craft.RemoveCraftedFromQueue(craftSkill)
 end
@@ -209,6 +238,15 @@ function Craft.StartCraft(craftSkill)
     LeoTrainerWindowQueuePanelQueueScrollCraftAll:SetState(BSTATE_DISABLED)
     if craftSkill == nil then craftSkill = GetCraftingInteractionType() end
     addItemsToLLC()
+    if SMITHING and SMITHING.mode ~= SMITHING_MODE_CREATION and SMITHING.SetMode then
+        SMITHING:SetMode(SMITHING_MODE_CREATION)
+        zo_callLater(function()
+            if GetCraftingInteractionType() == craftSkill then
+                LibLazyCrafting.craftInteract(1, craftSkill)
+            end
+        end, 100)
+        return
+    end
     LibLazyCrafting.craftInteract(1, craftSkill)
 end
 
@@ -222,13 +260,13 @@ function Craft.OnStationEnter(craftSkill)
 
     Craft.isCrafting = false
 
-    if #LeoTrainer.data.craftQueue > 0 and LeoTrainer.settings.craft.auto then
-        EVENT_MANAGER:RegisterForUpdate(WAIT_UPDATE_NAME, 300, function()
-            startCraftWhenIdle(craftSkill)
-        end)
+    if Craft.StillHaveCraftToDo(craftSkill) and LeoTrainer.settings.craft.auto then
+        setPAAutoExitSuppressed(true)
+        waitForStationIdle(craftSkill)
         return
     end
 
+    setPAAutoExitSuppressed(false)
     LeoTrainer.nextStage()
 end
 
