@@ -30,9 +30,14 @@ local function FindNextFreeBankSlot()
     return nil, nil
 end
 
+local IDLE_BAGS = { BAG_BANK, BAG_SUBSCRIBER_BANK, BAG_BACKPACK }
+local BANK_BAGS = { BAG_BANK, BAG_SUBSCRIBER_BANK }
+
 local function StopIdleWait()
     EVENT_MANAGER:UnregisterForUpdate(EVENT_NAMESPACE .. "IdlePoll")
-    EVENT_MANAGER:UnregisterForEvent(EVENT_NAMESPACE .. "IdleWatch", EVENT_INVENTORY_SINGLE_SLOT_UPDATE)
+    for _, bagId in ipairs(IDLE_BAGS) do
+        EVENT_MANAGER:UnregisterForEvent(EVENT_NAMESPACE .. "IdleWatch_" .. bagId, EVENT_INVENTORY_SINGLE_SLOT_UPDATE)
+    end
 end
 
 local function StopDepositQueue()
@@ -41,7 +46,9 @@ local function StopDepositQueue()
     pendingMove = nil
     isDepositing = false
     EVENT_MANAGER:UnregisterForUpdate(EVENT_NAMESPACE .. "DepositTick")
-    EVENT_MANAGER:UnregisterForEvent(EVENT_NAMESPACE, EVENT_INVENTORY_SINGLE_SLOT_UPDATE)
+    for _, bagId in ipairs(BANK_BAGS) do
+        EVENT_MANAGER:UnregisterForEvent(EVENT_NAMESPACE .. "_" .. bagId, EVENT_INVENTORY_SINGLE_SLOT_UPDATE)
+    end
 end
 
 local ProcessNextDeposit
@@ -140,7 +147,12 @@ function Bank.StartDepositQueue(items)
 
     if not isDepositing then
         isDepositing = true
-        EVENT_MANAGER:RegisterForEvent(EVENT_NAMESPACE, EVENT_INVENTORY_SINGLE_SLOT_UPDATE, OnBankSlotUpdated)
+        for _, bagId in ipairs(BANK_BAGS) do
+            local ns = EVENT_NAMESPACE .. "_" .. bagId
+            EVENT_MANAGER:RegisterForEvent(ns, EVENT_INVENTORY_SINGLE_SLOT_UPDATE, OnBankSlotUpdated)
+            EVENT_MANAGER:AddFilterForEvent(ns, EVENT_INVENTORY_SINGLE_SLOT_UPDATE, REGISTER_FILTER_BAG_ID, bagId)
+            EVENT_MANAGER:AddFilterForEvent(ns, EVENT_INVENTORY_SINGLE_SLOT_UPDATE, REGISTER_FILTER_INVENTORY_UPDATE_REASON, INVENTORY_UPDATE_REASON_DEFAULT)
+        end
         ProcessNextDeposit()
     end
 end
@@ -176,15 +188,20 @@ local function ScanAndQueueBackpack()
     end
 end
 
+local function OnIdleWatchUpdate()
+    lastBankActivity = GetGameTimeMilliseconds()
+end
+
 local function WaitForBankIdle()
     StopIdleWait()
     lastBankActivity = GetGameTimeMilliseconds()
 
-    EVENT_MANAGER:RegisterForEvent(EVENT_NAMESPACE .. "IdleWatch", EVENT_INVENTORY_SINGLE_SLOT_UPDATE, function(_, bagId)
-        if bagId == BAG_BANK or bagId == BAG_SUBSCRIBER_BANK or bagId == BAG_BACKPACK then
-            lastBankActivity = GetGameTimeMilliseconds()
-        end
-    end)
+    for _, bagId in ipairs(IDLE_BAGS) do
+        local ns = EVENT_NAMESPACE .. "IdleWatch_" .. bagId
+        EVENT_MANAGER:RegisterForEvent(ns, EVENT_INVENTORY_SINGLE_SLOT_UPDATE, OnIdleWatchUpdate)
+        EVENT_MANAGER:AddFilterForEvent(ns, EVENT_INVENTORY_SINGLE_SLOT_UPDATE, REGISTER_FILTER_BAG_ID, bagId)
+        EVENT_MANAGER:AddFilterForEvent(ns, EVENT_INVENTORY_SINGLE_SLOT_UPDATE, REGISTER_FILTER_INVENTORY_UPDATE_REASON, INVENTORY_UPDATE_REASON_DEFAULT)
+    end
 
     EVENT_MANAGER:RegisterForUpdate(EVENT_NAMESPACE .. "IdlePoll", IDLE_POLL_MS, function()
         if not bankOpen then

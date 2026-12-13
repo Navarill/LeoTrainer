@@ -72,7 +72,7 @@ end
 function LeoTrainer.LLC_Completed(event, station, result)
     if event == LLC_NO_FURTHER_CRAFT_POSSIBLE then
         LeoTrainer.debug("Nothing more to craft at this station.")
-        if LeoTrainer.stage == LEOTRAINER_STAGE_CRAFT then
+        if LeoTrainer.stage == LeoTrainer.STAGE.CRAFT then
             LeoTrainer.nextStage()
         end
         return
@@ -110,8 +110,8 @@ end
 
 function LeoTrainer.nextStage(moreDelay)
     LeoTrainer.stage = LeoTrainer.stage + 1
-    if LeoTrainer.stage > LEOTRAINER_STAGE_DONE then
-        LeoTrainer.stage = LEOTRAINER_STAGE_START
+    if LeoTrainer.stage > LeoTrainer.STAGE.DONE then
+        LeoTrainer.stage = LeoTrainer.STAGE.START
     end
     local craftSkill = GetCraftingInteractionType()
     if craftSkill > 0 then
@@ -176,23 +176,23 @@ function LeoTrainer.WaitForStationIdle(craftSkill, onReady)
 end
 
 function LeoTrainer.continueAtStation(craftSkill)
-    if LeoTrainer.stage == LEOTRAINER_STAGE_RESEARCH then
+    if LeoTrainer.stage == LeoTrainer.STAGE.RESEARCH then
         LeoTrainer.ui.OnStationEnter(craftSkill)
         zo_callLater(function() LeoTrainer.research.OnStationEnter(craftSkill) end, 10)
         return
     end
 
-    if LeoTrainer.stage == LEOTRAINER_STAGE_DECONSTRUCT then
+    if LeoTrainer.stage == LeoTrainer.STAGE.DECONSTRUCT then
         zo_callLater(function() LeoTrainer.deconstruct.OnStationEnter(craftSkill) end, 10)
         return
     end
 
-    if LeoTrainer.stage == LEOTRAINER_STAGE_CRAFT then
+    if LeoTrainer.stage == LeoTrainer.STAGE.CRAFT then
         zo_callLater(function() LeoTrainer.craft.OnStationEnter(craftSkill) end, 10)
         return
     end
 
-    if LeoTrainer.stage == LEOTRAINER_STAGE_DONE then
+    if LeoTrainer.stage == LeoTrainer.STAGE.DONE then
         LeoTrainer.SetPAAutoExitSuppressed(false)
         zo_callLater(function() LeoTrainer.craft.TryWritCreator(craftSkill) end, 10)
         return
@@ -212,7 +212,7 @@ function LeoTrainer.stationEnter(craftSkill, sameStation)
 
     LeoTrainer.ScanBags(craftSkill)
 
-    LeoTrainer.stage = LEOTRAINER_STAGE_RESEARCH
+    LeoTrainer.stage = LeoTrainer.STAGE.RESEARCH
 
     stationIdleConfirmed = false
     LeoTrainer.continueAtStation(craftSkill)
@@ -581,7 +581,7 @@ function LeoTrainer.Initialize()
         LeoTrainer.settings.deconstruct.maxQuality[CRAFTING_TYPE_ENCHANTING] = ITEM_FUNCTIONAL_QUALITY_ARCANE
     end
 
-    LeoTrainer.stage = LEOTRAINER_STAGE_START
+    LeoTrainer.stage = LeoTrainer.STAGE.START
 
     LeoTrainer.craft.Initialize()
     LeoTrainer.research.Initialize()
@@ -615,7 +615,7 @@ function LeoTrainer.log(message, force)
     if force == nil then force = false end
     if LeoTrainer.data.silent == true and not force then return end
 
-    d(LeoTrainer.chatPrefix .. message)
+    CHAT_ROUTER:AddSystemMessage(LeoTrainer.chatPrefix .. message)
 end
 
 function LeoTrainer.debug(message)
@@ -659,7 +659,7 @@ local function finishStartup()
 
     LeoTrainer.LLC = LibLazyCrafting:AddRequestingAddon(LeoTrainer.name, true, LeoTrainer.LLC_Completed)
 
-    LeoTrainer.log("started.", true)
+    LeoTrainer.debug("started.")
 end
 
 function LeoTrainer.OnAddOnLoaded(event, addonName)

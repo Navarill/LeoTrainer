@@ -352,7 +352,7 @@
                     <Edge edgeSize="1"/>
                     <Controls>
                         <Label name="$(parent)Trait1" mouseEnabled="true" font="LeoTrainerNormalFont" color="E8DFAF" inheritAlpha="true" verticalAlignment="CENTER" horizontalAlignment="RIGHT">
-                            <Anchor point="TOPLEFT" relativeTo="$(parent)Trait19" relativePoint="TOPLEFT" offsetX="0" offsetY="50"/>
+                            <Anchor point="TOPLEFT" relativeTo="$(parent)" relativePoint="TOPLEFT" offsetX="0" offsetY="50"/>
                             <Dimensions x="150" y="28"/>
                             <OnMouseEnter> LeoTrainer.ui:OnMouseEnterTrait(self) </OnMouseEnter>
                             <OnMouseExit>ClearTooltip(ItemTooltip)</OnMouseExit>

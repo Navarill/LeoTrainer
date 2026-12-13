@@ -59,7 +59,7 @@ function LeoTrainer.SettingsMenu:CreatePanel()
         type = "panel",
         name = LeoTrainer.name,
         displayName = "|c39B027" .. LeoTrainer.displayName .. "|r",
-        author = "@LeandroSilva",
+        author = "LeandroSilva (updated by Navarill)",
         version = LeoTrainer.version,
         registerForRefresh = true,
         registerForDefaults = false,
@@ -82,13 +82,13 @@ function LeoTrainer.SettingsMenu:CreatePanel()
     local researchMaxQualities = {
         {
             type = "description",
-            text = GetString(SI_KEEP_UPGRADE_AT_MAX)
+            text = "Maximum Quality"
         }
     }
     local deconstructMaxQualities = {
         {
             type = "description",
-            text = GetString(SI_KEEP_UPGRADE_AT_MAX)
+            text = "Maximum Quality"
         }
     }
     for _, craftSkill in ipairs({ CRAFTING_TYPE_BLACKSMITHING, CRAFTING_TYPE_CLOTHIER, CRAFTING_TYPE_WOODWORKING, CRAFTING_TYPE_JEWELRYCRAFTING, CRAFTING_TYPE_ENCHANTING }) do
@@ -153,16 +153,15 @@ function LeoTrainer.SettingsMenu:CreatePanel()
             type = "submenu",
             name = GetString(SI_SMITHING_TAB_RESEARCH),
             controls = {
-                {
+{
                     type = "description",
-                    text = "To avoid problems, auto research will only work with items marked for research by FCOItemSaver. Also, only until max skill level. This addon will automatically mark items after crafting them."
+                    text = "Auto research works automatically with items crafted by LeoTrainer (no FCOItemSaver required). If FCOItemSaver is installed, items marked with its research icon are also included."
                 }, {
                     type = "checkbox",
                     name = "Research automatically when in station",
                     default = false,
                     getFunc = function() return LeoTrainer.settings.research.auto end,
                     setFunc = function(value) LeoTrainer.settings.research.auto = value end,
-                    disabled = function() return not FCOIS end,
                 }, {
                     type = "checkbox",
                     name = "List items in the chat",
@@ -204,7 +203,7 @@ function LeoTrainer.SettingsMenu:CreatePanel()
             controls = {
                 {
                     type = "description",
-                    text = "To avoid problems, auto deconstruct will only work with items marked by FCOItemSaver with deconstruction or intricate icons. Also, only until max skill level."
+                    text = "Requires FCOItemSaver. Auto-deconstruct only processes items marked with FCOItemSaver's deconstruction or intricate icons, skips reserved research items, and stops automatically once a crafting skill reaches level 50."
                 }, {
                     type = "checkbox",
                     name = "Deconstruct automatically when in station",
@@ -313,8 +312,8 @@ function LeoTrainer.SettingsMenu:AddCharacter(id, char, last)
         control:SetAnchor(TOPLEFT, last, BOTTOMLEFT, 0, 0)
         control:SetAnchor(BOTTOMRIGHT, last, BOTTOMRIGHT, 0, 30)
     else
-        control:SetAnchor(TOPLEFT, LeoTrainer_SettingsCharactersIconsST_Label, TOPLEFT, 0, 30)
-        control:SetAnchor(BOTTOMRIGHT, LeoTrainer_SettingsCharactersIconsST_Label, TOPRIGHT, 0, 60)
+        control:SetAnchor(TOPLEFT, self.container, TOPLEFT, 0, 30)
+        control:SetAnchor(BOTTOMRIGHT, self.container, TOPRIGHT, 0, 60)
     end
     control.data = control.data or {}
     control.data.charId = charId

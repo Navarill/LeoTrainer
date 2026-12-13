@@ -563,11 +563,13 @@ LeoTrainer.const.colors = {
     blue = ZO_ColorDef:New(0,0,1,1),
 }
 
-LEOTRAINER_STAGE_START = 0
-LEOTRAINER_STAGE_RESEARCH = 1
-LEOTRAINER_STAGE_DECONSTRUCT = 2
-LEOTRAINER_STAGE_CRAFT = 3
-LEOTRAINER_STAGE_DONE = 4
+LeoTrainer.STAGE = {
+    START = 0,
+    RESEARCH = 1,
+    DECONSTRUCT = 2,
+    CRAFT = 3,
+    DONE = 4,
+}
 
 ZO_CreateStringId('SI_BINDING_NAME_LEOTRAINER_TOGGLE_WINDOW', "Show/Hide Main Window")
 ZO_CreateStringId('SI_BINDING_NAME_LEOTRAINER_CRAFT_NEXT', "Craft next in queue")
