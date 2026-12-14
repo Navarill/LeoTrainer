@@ -64,7 +64,7 @@ function LeoTrainer.SettingsMenu:CreatePanel()
         registerForRefresh = true,
         registerForDefaults = false,
         slashCommand = "/lto",
-        website = "http://www.esoui.com/downloads/info2162-LeosTrainer.html",
+        website = "https://www.esoui.com/downloads/info5227-LeosTrainerRefreshed.html",
     }
     LAM:RegisterAddonPanel(OptionsName, panelData)
 
@@ -75,10 +75,12 @@ function LeoTrainer.SettingsMenu:CreatePanel()
         "Anyone"
     }
     for _, char in pairs(LeoAltholic.GetCharacters()) do
-        table.insert(charNames, char.bio.name)
-        table.insert(charValues, LeoTrainer.GetCharacterId(char))
+        local charId = LeoTrainer.GetCharacterId(char)
+        if charId and char.bio and char.bio.name then
+            table.insert(charNames, char.bio.name)
+            table.insert(charValues, charId)
+        end
     end
-
     local researchMaxQualities = {
         {
             type = "description",
@@ -286,7 +288,10 @@ function LeoTrainer.SettingsMenu:AddCharacters()
     self.container = control:GetNamedChild("Container")
     local last
     for i, char in ipairs(LeoAltholic.GetCharacters()) do
-        last = self:AddCharacter(i, char, last)
+        local charId = LeoTrainer.GetCharacterId(char)
+        if charId and char.bio and char.bio.name then
+            last = self:AddCharacter(i, char, last)
+        end
     end
 end
 

@@ -45,9 +45,13 @@ local function wasCraftedByMe(bagId, slotIndex)
     local creator = GetItemCreatorName(bagId, slotIndex)
     if creator == nil or creator == "" then return false end
 
-    local charList = LeoAltholic.ExportCharacters()
-    for _, char in pairs(charList) do
-        if creator == char.bio.name then return true end
+    local charList = LeoAltholic.ExportCharacters and LeoAltholic.ExportCharacters()
+    if charList then
+        for _, char in pairs(charList) do
+            if char and char.bio and creator == char.bio.name then
+                return true
+            end
+        end
     end
 
     return false
@@ -127,20 +131,66 @@ local function addItemToLLC(queueIndex, data)
     return true
 end
 
-local function isTrainerMatch(trainer, currentCharId)
+local function isTrainerMatch(trainer, currentKey)
     if trainer == "Anyone" then return true end
-    local currentIdStr = tostring(currentCharId)
-    if tostring(trainer) == currentIdStr then return true end
-    local char = LeoAltholic.GetCharByName and LeoAltholic.GetCharByName(trainer)
-    return char and char.bio and tostring(char.bio.id) == currentIdStr or false
+    if not trainer or not currentKey then return false end
+    if tostring(trainer) == tostring(currentKey) then return true end
+
+    local cleanPlayerName = zo_strformat("<<1>>", GetUnitName("player"))
+    if tostring(trainer) == cleanPlayerName then return true end
+
+    if LeoAltholic.GetCharByName then
+        local char = LeoAltholic.GetCharByName(trainer)
+        local charKey = char and LeoTrainer.GetCharacterId and LeoTrainer.GetCharacterId(char)
+        if charKey and tostring(charKey) == tostring(currentKey) then
+            return true
+        end
+    end
+
+    if LeoAltholic.ExportCharacters then
+        for _, char in pairs(LeoAltholic.ExportCharacters()) do
+            local charKey = LeoTrainer.GetCharacterId and LeoTrainer.GetCharacterId(char)
+            if charKey and tostring(charKey) == tostring(currentKey) then
+                if char.bio and (tostring(char.bio.id) == tostring(trainer) or tostring(char.bio.name) == tostring(trainer)) then
+                    return true
+                end
+            end
+        end
+    end
+
+    return false
+end
+
+local function doesCurrentCrafterKnowTrait(craft, line, trait, currentKey)
+    if LeoAltholic.CharKnowsTrait and LeoAltholic.CharKnowsTrait(craft, line, trait) == true then
+        return true
+    end
+
+    local knownList = LeoTrainer.knowledge
+        and LeoTrainer.knowledge[craft]
+        and LeoTrainer.knowledge[craft][line]
+        and LeoTrainer.knowledge[craft][line][trait]
+
+    if knownList and currentKey then
+        for _, knownKey in pairs(knownList) do
+            if tostring(knownKey) == tostring(currentKey) then
+                return true
+            end
+        end
+    end
+
+    return false
 end
 
 local function addItemsToLLC()
     local craftSkill = GetCraftingInteractionType()
-    local currentCharId = GetCurrentCharacterId()
+    local currentKey = LeoTrainer.GetCurrentCharacterKey and LeoTrainer.GetCurrentCharacterKey() or GetCurrentCharacterId()
     for index, data in ipairs(LeoTrainer.data.craftQueue) do
-        local canTrainerCraft = isTrainerMatch(data.trainer, currentCharId)
-        if not data.crafted and canTrainerCraft and data.craft == craftSkill and LeoAltholic.CharKnowsTrait(data.craft, data.line, data.trait) == true then
+        local canTrainerCraft = isTrainerMatch(data.trainer, currentKey)
+        if not data.crafted
+            and canTrainerCraft
+            and data.craft == craftSkill
+            and doesCurrentCrafterKnowTrait(data.craft, data.line, data.trait, currentKey) then
             if addItemToLLC(index, data) then Craft.isCrafting = true end
         end
     end
@@ -159,9 +209,9 @@ function Craft.TryWritCreator(craftSkill)
 end
 
 function Craft.StillHaveCraftToDo(craftSkill)
-    local currentCharId = GetCurrentCharacterId()
+    local currentKey = LeoTrainer.GetCurrentCharacterKey and LeoTrainer.GetCurrentCharacterKey() or GetCurrentCharacterId()
     for _, data in pairs(LeoTrainer.data.craftQueue) do
-        local canTrainerCraft = isTrainerMatch(data.trainer, currentCharId)
+        local canTrainerCraft = isTrainerMatch(data.trainer, currentKey)
         if canTrainerCraft and data.craft == craftSkill and not data.crafted then return true end
     end
 
@@ -191,13 +241,13 @@ function Craft.StartCraft(craftSkill)
     LeoTrainerWindowQueuePanelQueueScrollCraftAll:SetState(BSTATE_DISABLED)
     if craftSkill == nil then craftSkill = GetCraftingInteractionType() end
     addItemsToLLC()
-    if SMITHING and SMITHING.mode ~= SMITHING_MODE_CREATION and SMITHING.SetMode then
-        SMITHING:SetMode(SMITHING_MODE_CREATION)
+    if SMITHING and SMITHING.modeBar and SMITHING.mode ~= SMITHING_MODE_CREATION then
+        ZO_MenuBar_SelectDescriptor(SMITHING.modeBar, SMITHING_MODE_CREATION)
         zo_callLater(function()
             if GetCraftingInteractionType() == craftSkill then
                 LibLazyCrafting.craftInteract(1, craftSkill)
             end
-        end, 100)
+        end, 150)
         return
     end
     LibLazyCrafting.craftInteract(1, craftSkill)

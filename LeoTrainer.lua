@@ -7,6 +7,82 @@ function LeoTrainer.GetItemUniqueIdString(bagId, slotIndex)
     return Id64ToString(id64)
 end
 
+function LeoTrainer.GetCharIdFromName(name)
+    if not name or name == "" or name == "Anyone" then return nil end
+    local targetName = zo_strformat("<<1>>", name)
+    for i = 1, GetNumCharacters() do
+        local rawName, _, _, _, _, _, charId = GetCharacterInfo(i)
+        if charId and charId ~= "" then
+            if zo_strformat("<<1>>", rawName) == targetName then
+                return charId
+            end
+        end
+    end
+    return nil
+end
+
+function LeoTrainer.GetCurrentCharacterKey()
+    local charId = GetCurrentCharacterId and GetCurrentCharacterId()
+    if charId and charId ~= "" then
+        return charId
+    end
+    local playerName = GetUnitName("player")
+    if playerName and playerName ~= "" then
+        return zo_strformat("<<1>>", playerName)
+    end
+    return nil
+end
+
+function LeoTrainer.GetCharacterId(char)
+    if not char then
+        return LeoTrainer.GetCurrentCharacterKey()
+    end
+    if char.bio then
+        if char.bio.id and char.bio.id ~= "" then
+            return char.bio.id
+        end
+        if char.bio.name and char.bio.name ~= "" then
+            local resolvedId = LeoTrainer.GetCharIdFromName(char.bio.name)
+            if resolvedId then
+                return resolvedId
+            end
+            return zo_strformat("<<1>>", char.bio.name)
+        end
+    end
+    return nil
+end
+
+function LeoTrainer.IsSameCharacter(keyA, keyB)
+    if not keyA or not keyB then return false end
+    if tostring(keyA) == tostring(keyB) then return true end
+    local normA = LeoTrainer.GetCharIdFromName(keyA) or tostring(keyA)
+    local normB = LeoTrainer.GetCharIdFromName(keyB) or tostring(keyB)
+    return normA == normB
+end
+
+function LeoTrainer.GetCharNameById(charId)
+    if not charId or charId == "" or charId == "Anyone" then return charId end
+    local char = LeoAltholic.GetCharById and LeoAltholic.GetCharById(charId)
+    if char and char.bio and char.bio.name then
+        return char.bio.name
+    end
+    if LeoAltholic.ExportCharacters then
+        for _, c in pairs(LeoAltholic.ExportCharacters()) do
+            if LeoTrainer.GetCharacterId(c) == charId and c.bio and c.bio.name then
+                return c.bio.name
+            end
+        end
+    end
+    for i = 1, GetNumCharacters() do
+        local rawName, _, _, _, _, _, id = GetCharacterInfo(i)
+        local cleanName = rawName and zo_strformat("<<1>>", rawName)
+        if id == charId or cleanName == charId then
+            return cleanName
+        end
+    end
+    return charId
+end
+
 function LeoTrainer.PruneReservations()
     if not LeoTrainer.data or not LeoTrainer.data.reservations then return end
 
@@ -33,7 +109,7 @@ function LeoTrainer.PruneReservations()
         end
     end
 
-    local myId = GetCurrentCharacterId()
+    local myId = LeoTrainer.GetCurrentCharacterKey()
     local toRemove = {}
 
     for uid, res in pairs(LeoTrainer.data.reservations) do
@@ -42,12 +118,20 @@ function LeoTrainer.PruneReservations()
         end
 
         local missingFromBank = res.inBank and not inBank[uid] and not inBackpack[uid]
-        local missingFromCrafter = (res.craftedBy == myId) and not inBackpack[uid] and not inBank[uid]
+        local missingFromCrafter = LeoTrainer.IsSameCharacter(res.craftedBy, myId) and not inBackpack[uid] and not inBank[uid]
 
         if missingFromBank or missingFromCrafter then
             table.insert(toRemove, uid)
         elseif res.trainee and res.trainee ~= "Anyone" then
-            local traineeChar = LeoAltholic.GetCharById(res.trainee)
+            local traineeChar = LeoAltholic.GetCharById and LeoAltholic.GetCharById(res.trainee)
+            if not traineeChar and LeoAltholic.ExportCharacters then
+                for _, c in pairs(LeoAltholic.ExportCharacters()) do
+                    if LeoTrainer.IsSameCharacter(LeoTrainer.GetCharacterId(c), res.trainee) then
+                        traineeChar = c
+                        break
+                    end
+                end
+            end
             if traineeChar and LeoTrainer.IsTraitKnownOrFinished(traineeChar, res.craft, res.line, res.trait) then
                 res.trainee = "Anyone"
             end
@@ -90,7 +174,7 @@ function LeoTrainer.LLC_Completed(event, station, result)
             LeoTrainer.data.reservations = LeoTrainer.data.reservations or {}
             LeoTrainer.data.reservations[uid] = {
                 trainee = queueData.trainee or "Anyone",
-                craftedBy = GetCurrentCharacterId(),
+                craftedBy = LeoTrainer.GetCurrentCharacterKey(),
                 craft = queueData.craft,
                 line = queueData.line,
                 trait = queueData.trait,
@@ -278,33 +362,20 @@ function LeoTrainer.ItemLinkToCraftskill(itemLink)
     return 0
 end
 
-function LeoTrainer.GetCharacterId(char)
-    if not char then return GetCurrentCharacterId() end
-    return char.bio and char.bio.id or nil
-end
-
-function LeoTrainer.GetCharNameById(charId)
-    if not charId or charId == "" or charId == "Anyone" then return charId end
-    local char = LeoAltholic.GetCharById(charId)
-    if char and char.bio and char.bio.name then
-        return char.bio.name
-    end
-    for i = 1, GetNumCharacters() do
-        local rawName, _, _, _, _, _, id = GetCharacterInfo(i)
-        if id == charId then
-            return zo_strformat("<<1>>", rawName)
+function LeoTrainer.IsTraitKnownOrFinished(char, craftSkill, line, trait)
+    local altholicKey
+    if char and char.bio then
+        if char.bio.id and char.bio.id ~= "" then
+            altholicKey = char.bio.id
+        else
+            altholicKey = char.bio.name
         end
     end
-    return charId
-end
-
-function LeoTrainer.IsTraitKnownOrFinished(char, craftSkill, line, trait)
-    local charId = LeoTrainer.GetCharacterId(char)
-    local isKnown, isResearching = LeoAltholic.ResearchStatus(craftSkill, line, trait, charId)
+    local isKnown, isResearching = LeoAltholic.ResearchStatus(craftSkill, line, trait, altholicKey)
     if isKnown or isResearching then
         return true
     end
-    if char.research and char.research.doing and char.research.doing[craftSkill] then
+    if char and char.research and char.research.doing and char.research.doing[craftSkill] then
         for _, researching in pairs(char.research.doing[craftSkill]) do
             if researching.line == line and researching.trait == trait then
                 return true
@@ -342,12 +413,21 @@ local function set(tbl, k, maybeValue, ...)
 end
 
 function LeoTrainer.GetPriorityLineList(charIdFilter, craftSkillFilter)
-    local charList
+    local allChars = LeoAltholic.ExportCharacters()
+    local charList = {}
     if charIdFilter == nil then
-        charList = LeoAltholic.ExportCharacters()
+        for _, char in pairs(allChars) do
+            if LeoTrainer.GetCharacterId(char) then
+                table.insert(charList, char)
+            end
+        end
     else
-        local char = LeoAltholic.GetCharById(charIdFilter)
-        charList = char and { char } or {}
+        for _, char in pairs(allChars) do
+            if LeoTrainer.IsSameCharacter(LeoTrainer.GetCharacterId(char), charIdFilter) then
+                table.insert(charList, char)
+                break
+            end
+        end
     end
 
     local craftSkillList = LeoAltholic.craftResearch
@@ -435,7 +515,7 @@ function LeoTrainer.ScanBags(craftSkill)
 end
 
 function LeoTrainer.isTrackingSkill(charId, craftId)
-    return LeoTrainer.data.trackedTraits[charId] and LeoTrainer.data.trackedTraits[charId][craftId] or false
+    return charId and LeoTrainer.data.trackedTraits[charId] and LeoTrainer.data.trackedTraits[charId][craftId] or false
 end
 
 function LeoTrainer.setTrackingSkill(charId, craftId, tracking)
@@ -445,7 +525,7 @@ function LeoTrainer.setTrackingSkill(charId, craftId, tracking)
 end
 
 function LeoTrainer.canFillSlotWithSkill(charId, craftId)
-    return LeoTrainer.data.fillSlot[charId] and LeoTrainer.data.fillSlot[charId][craftId] or false
+    return charId and LeoTrainer.data.fillSlot[charId] and LeoTrainer.data.fillSlot[charId][craftId] or false
 end
 
 function LeoTrainer.setFillSlotWithSkill(charId, craftId, tracking)
@@ -467,32 +547,7 @@ local function copyLegacyTable(source, target)
     end
 end
 
-local function migrateLegacySavedVars(worldName)
-    if LeoTrainer.data.migratedFromLegacy then return end
-
-    local displayName = GetDisplayName()
-    local currentCharId = GetCurrentCharacterId()
-
-    -- 1. Migrate from upstream LibSavedVars structure if present
-    local legacySettingsRoot = LeoTrainer_Settings and LeoTrainer_Settings["Default"] and LeoTrainer_Settings["Default"][displayName]
-    if legacySettingsRoot then
-        local legacyAccount = legacySettingsRoot["$AccountWide"] or legacySettingsRoot["Account"]
-        local legacyChar = legacySettingsRoot["Characters"] and legacySettingsRoot["Characters"][currentCharId]
-        if legacyChar and legacyChar.accountWide == false then
-            LeoTrainer.settingsControl.accountWide = false
-            LeoTrainer.settings = ZO_SavedVars:NewCharacterIdSettings("LeoTrainer_Settings", 1, nil, LeoTrainer.settingsDefaults, worldName)
-            copyLegacyTable(legacyChar, LeoTrainer.settings)
-        elseif legacyAccount then
-            copyLegacyTable(legacyAccount, LeoTrainer.settings)
-        end
-    end
-
-    local legacyDataRoot = LeoTrainer_Data and LeoTrainer_Data["Default"] and LeoTrainer_Data["Default"][displayName]
-    if legacyDataRoot and legacyDataRoot["$AccountWide"] then
-        copyLegacyTable(legacyDataRoot["$AccountWide"], LeoTrainer.data)
-    end
-
-    -- 2. Convert any legacy character-name keys in trackedTraits, fillSlot, defaultTrainer, and craftQueue to charId (id64)
+local function normalizeSavedVarCharKeys()
     local nameToId = {}
     for i = 1, GetNumCharacters() do
         local rawName, _, _, _, _, _, charId = GetCharacterInfo(i)
@@ -514,6 +569,10 @@ local function migrateLegacySavedVars(worldName)
         for _, entry in ipairs(pending) do
             if tbl[entry.newId] == nil then
                 tbl[entry.newId] = entry.value
+            elseif type(tbl[entry.newId]) == "table" and type(entry.value) == "table" then
+                for k, v in pairs(entry.value) do
+                    if v == true then tbl[entry.newId][k] = true end
+                end
             end
             tbl[entry.oldKey] = nil
         end
@@ -544,6 +603,42 @@ local function migrateLegacySavedVars(worldName)
         end
     end
 
+    if LeoTrainer.data.reservations then
+        for _, res in pairs(LeoTrainer.data.reservations) do
+            if res.trainee and nameToId[res.trainee] then
+                res.trainee = nameToId[res.trainee]
+            end
+            if res.craftedBy and nameToId[res.craftedBy] then
+                res.craftedBy = nameToId[res.craftedBy]
+            end
+        end
+    end
+end
+
+local function migrateLegacySavedVars(worldName)
+    if LeoTrainer.data.migratedFromLegacy then return end
+
+    local displayName = GetDisplayName()
+    local currentCharId = GetCurrentCharacterId()
+
+    local legacySettingsRoot = LeoTrainer_Settings and LeoTrainer_Settings["Default"] and LeoTrainer_Settings["Default"][displayName]
+    if legacySettingsRoot then
+        local legacyAccount = legacySettingsRoot["$AccountWide"] or legacySettingsRoot["Account"]
+        local legacyChar = legacySettingsRoot["Characters"] and currentCharId and legacySettingsRoot["Characters"][currentCharId]
+        if legacyChar and legacyChar.accountWide == false then
+            LeoTrainer.settingsControl.accountWide = false
+            LeoTrainer.settings = ZO_SavedVars:NewCharacterIdSettings("LeoTrainer_Settings", 1, nil, LeoTrainer.settingsDefaults, worldName)
+            copyLegacyTable(legacyChar, LeoTrainer.settings)
+        elseif legacyAccount then
+            copyLegacyTable(legacyAccount, LeoTrainer.settings)
+        end
+    end
+
+    local legacyDataRoot = LeoTrainer_Data and LeoTrainer_Data["Default"] and LeoTrainer_Data["Default"][displayName]
+    if legacyDataRoot and legacyDataRoot["$AccountWide"] then
+        copyLegacyTable(legacyDataRoot["$AccountWide"], LeoTrainer.data)
+    end
+
     LeoTrainer.data.migratedFromLegacy = true
 end
 
@@ -561,6 +656,7 @@ function LeoTrainer.InitSavedVars()
     LeoTrainer.data = ZO_SavedVars:NewAccountWide("LeoTrainer_Data", 1, nil, LeoTrainer.dataDefaults, worldName)
 
     migrateLegacySavedVars(worldName)
+    normalizeSavedVarCharKeys()
 
     LeoTrainer.data.reservations = LeoTrainer.data.reservations or {}
     LeoTrainer.settings.loaded = true

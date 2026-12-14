@@ -225,7 +225,7 @@ function LeoTrainer.QueueList:FilterScrollList()
     ZO_ClearNumericallyIndexedTable(scrollData)
 
     local station = GetCraftingInteractionType()
-    local currentCharId = GetCurrentCharacterId()
+    local currentCharId = LeoTrainer.GetCurrentCharacterKey()
 
     for i = 1, #self.masterList do
         local data = self.masterList[i]
@@ -342,17 +342,19 @@ function LeoTrainer.ui.CreateUI()
     local charDropdown = ZO_ComboBox_ObjectFromContainer(LeoTrainerCharDropdown)
     charDropdown:ClearItems()
 
-    local currentCharId = GetCurrentCharacterId()
+    local currentCharId = LeoTrainer.GetCurrentCharacterKey()
     local defaultItem
     for _, char in pairs(LeoAltholic.ExportCharacters()) do
         local charId = LeoTrainer.GetCharacterId(char)
-        local entry = charDropdown:CreateItemEntry(char.bio.name, function()
-            LeoTrainer.ui.UpdateUI(charId)
-        end)
-        if charId == currentCharId then
-            defaultItem = entry
+        if charId and char.bio and char.bio.name then
+            local entry = charDropdown:CreateItemEntry(char.bio.name, function()
+                LeoTrainer.ui.UpdateUI(charId)
+            end)
+            if charId == currentCharId then
+                defaultItem = entry
+            end
+            charDropdown:AddItem(entry)
         end
-        charDropdown:AddItem(entry)
     end
     if defaultItem ~= nil then
         charDropdown:SelectItem(defaultItem)
@@ -361,7 +363,7 @@ end
 
 function LeoTrainer.ui.UpdateUI(charId)
     if charId == nil then
-        charId = GetCurrentCharacterId()
+        charId = LeoTrainer.GetCurrentCharacterKey()
     end
 
     LeoTrainer.research.Initialize()
@@ -575,11 +577,11 @@ function LeoTrainer.RemoveFromQueue(pos)
 end
 
 function LeoTrainer.FillMySlots()
-    LeoTrainer.FillSlots(nil, GetCurrentCharacterId())
+    LeoTrainer.FillSlots(nil, LeoTrainer.GetCurrentCharacterKey())
 end
 
 function LeoTrainer.FillKnownSlots()
-    LeoTrainer.FillSlots(GetCurrentCharacterId(), nil)
+    LeoTrainer.FillSlots(LeoTrainer.GetCurrentCharacterKey(), nil)
 end
 
 function LeoTrainer.FillSlots(trainerId, traineeId)
@@ -597,61 +599,63 @@ function LeoTrainer.FillSlots(trainerId, traineeId)
 
     for _, char in pairs(charList) do
         local charId = LeoTrainer.GetCharacterId(char)
-        local isValidTrainee = (traineeId == nil or traineeId == charId) and (trainerId == nil or trainerId ~= charId)
-        if isValidTrainee then
-            for _, craft in pairs(LeoAltholic.craftResearch) do
-                if LeoTrainer.isTrackingSkill(charId, craft) and LeoTrainer.canFillSlotWithSkill(charId, craft) then
-                    local styleId
-                    local maxSlots = (char.research and char.research.done and char.research.done[craft] and char.research.done[craft].max) or 0
-                    local openSlots = maxSlots - getNumOngoingResearches(char.research, craft)
+        if charId then
+            local isValidTrainee = (traineeId == nil or traineeId == charId) and (trainerId == nil or trainerId ~= charId)
+            if isValidTrainee then
+                for _, craft in pairs(LeoAltholic.craftResearch) do
+                    if LeoTrainer.isTrackingSkill(charId, craft) and LeoTrainer.canFillSlotWithSkill(charId, craft) then
+                        local styleId
+                        local maxSlots = (char.research and char.research.done and char.research.done[craft] and char.research.done[craft].max) or 0
+                        local openSlots = maxSlots - getNumOngoingResearches(char.research, craft)
 
-                    for _ = 1, openSlots do
-                        for j, lineData in ipairs(lineList[charId][craft]) do
-                            if not lineData.added and not lineData.isResearching then
-                                local trait, knownList = getFirstUnknownTraitCanBeTrained(craft, lineData.line, lineData.unknownTraits, trainerId)
-                                if trait ~= nil and (trait ~= 9 or LeoTrainer.data.trainNirnhoned == true) then
-                                    local hasItem = false
-                                    for itemIndex, itemData in pairs(items) do
-                                        if itemData.selected == false and itemData.craftSkill == craft and itemData.line == lineData.line and itemData.trait == trait then
-                                            LeoTrainer.debug("Found existing item for research " .. itemData.itemLink)
-                                            hasItem = true
-                                            items[itemIndex].selected = true
-                                            break
+                        for _ = 1, openSlots do
+                            for j, lineData in ipairs(lineList[charId][craft]) do
+                                if not lineData.added and not lineData.isResearching then
+                                    local trait, knownList = getFirstUnknownTraitCanBeTrained(craft, lineData.line, lineData.unknownTraits, trainerId)
+                                    if trait ~= nil and (trait ~= 9 or LeoTrainer.data.trainNirnhoned == true) then
+                                        local hasItem = false
+                                        for itemIndex, itemData in pairs(items) do
+                                            if itemData.selected == false and itemData.craftSkill == craft and itemData.line == lineData.line and itemData.trait == trait then
+                                                LeoTrainer.debug("Found existing item for research " .. itemData.itemLink)
+                                                hasItem = true
+                                                items[itemIndex].selected = true
+                                                break
+                                            end
                                         end
-                                    end
 
-                                    if not hasItem and not LeoTrainer.IsQueuedForTrainee(charId, craft, lineData.line, trait) then
-                                        local traitType = GetSmithingResearchLineTraitInfo(craft, lineData.line, trait)
-                                        local traitName = GetString('SI_ITEMTRAITTYPE', traitType)
-                                        if not styleId then styleId = LeoTrainer.craft.MaxStyle(lineData.line) end
-                                        local selectedTrainerId = trainerId or selectTrainerForKnownList(knownList, LeoTrainer.settings.defaultTrainer)
+                                        if not hasItem and not LeoTrainer.IsQueuedForTrainee(charId, craft, lineData.line, trait) then
+                                            local traitType = GetSmithingResearchLineTraitInfo(craft, lineData.line, trait)
+                                            local traitName = GetString('SI_ITEMTRAITTYPE', traitType)
+                                            if not styleId then styleId = LeoTrainer.craft.MaxStyle(lineData.line) end
+                                            local selectedTrainerId = trainerId or selectTrainerForKnownList(knownList, LeoTrainer.settings.defaultTrainer)
 
-                                        local data = {
-                                            trainer = selectedTrainerId,
-                                            trainee = charId,
-                                            craft = craft,
-                                            line = lineData.line,
-                                            trait = trait,
-                                            patternIndex = -1,
-                                            materialIndex = 1,
-                                            materialQuantity = -1,
-                                            itemStyleId = styleId,
-                                            traitIndex = traitType,
-                                            useUniversalStyleItem = false,
-                                            researchName = lineData.lineName .. " " .. traitName,
-                                            itemLink = LeoTrainer.const.craftItems[craft][lineData.line][trait],
-                                            knownList = knownList,
-                                            crafted = false
-                                        }
-                                        LeoTrainer.AddToQueue(data)
+                                            local data = {
+                                                trainer = selectedTrainerId,
+                                                trainee = charId,
+                                                craft = craft,
+                                                line = lineData.line,
+                                                trait = trait,
+                                                patternIndex = -1,
+                                                materialIndex = 1,
+                                                materialQuantity = -1,
+                                                itemStyleId = styleId,
+                                                traitIndex = traitType,
+                                                useUniversalStyleItem = false,
+                                                researchName = lineData.lineName .. " " .. traitName,
+                                                itemLink = LeoTrainer.const.craftItems[craft][lineData.line][trait],
+                                                knownList = knownList,
+                                                crafted = false
+                                            }
+                                            LeoTrainer.AddToQueue(data)
+                                        end
+                                        lineList[charId][craft][j].added = true
+                                        break
                                     end
-                                    lineList[charId][craft][j].added = true
-                                    break
                                 end
                             end
                         end
+                        LeoTrainer.ui.queueScroll:RefreshData()
                     end
-                    LeoTrainer.ui.queueScroll:RefreshData()
                 end
             end
         end

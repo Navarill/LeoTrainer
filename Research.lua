@@ -315,7 +315,7 @@ function Research.ResearchNext(craftSkill)
         return
     end
 
-    local myId = GetCurrentCharacterId()
+    local myId = LeoTrainer.GetCurrentCharacterKey()
     local researching, total = LeoAltholic.GetResearchCounters(craftSkill)
     if researching >= total then
         LeoTrainer.debug("No empty research slots.")
@@ -330,16 +330,16 @@ function Research.ResearchNext(craftSkill)
     end
 
     if lineList == nil then lineList = LeoTrainer.GetPriorityLineList(myId, craftSkill) end
-    local charLines = lineList and lineList[myId] and lineList[myId][craftSkill]
+    local charLines = lineList and myId and lineList[myId] and lineList[myId][craftSkill]
     local reservations = LeoTrainer.data and LeoTrainer.data.reservations or {}
 
-    if charLines then
+    if charLines and #charLines > 0 then
         -- Pass 1: Items explicitly reserved for this character
         for i, lineData in ipairs(charLines) do
             if not lineData.added and not lineData.isResearching then
                 for j, data in pairs(Research.queue) do
                     local res = data.uid and reservations[data.uid]
-                    if lineData.line == data.line and res and res.trainee == myId then
+                    if lineData.line == data.line and res and LeoTrainer.IsSameCharacter(res.trainee, myId) then
                         startResearchItem(craftSkill, charLines, i, j, data)
                         return
                     end
@@ -352,12 +352,28 @@ function Research.ResearchNext(craftSkill)
             if not lineData.added and not lineData.isResearching then
                 for j, data in pairs(Research.queue) do
                     local res = data.uid and reservations[data.uid]
-                    local reservedForOther = res and res.trainee and res.trainee ~= "Anyone" and res.trainee ~= myId
+                    local reservedForOther = res and res.trainee and res.trainee ~= "Anyone" and not LeoTrainer.IsSameCharacter(res.trainee, myId)
                     if lineData.line == data.line and not reservedForOther then
                         startResearchItem(craftSkill, charLines, i, j, data)
                         return
                     end
                 end
+            end
+        end
+    end
+
+    -- Fallback: If charLines was empty or had no matching line, check queued items for this craftSkill
+    for j, data in pairs(Research.queue) do
+        if data.craftSkill == craftSkill and not data.isResearching and CanItemLinkBeTraitResearched(data.itemLink) then
+            local res = data.uid and reservations[data.uid]
+            local reservedForOther = res and res.trainee and res.trainee ~= "Anyone" and not LeoTrainer.IsSameCharacter(res.trainee, myId)
+            if not reservedForOther then
+                local fallbackLines = charLines or {}
+                if not fallbackLines[1] then
+                    fallbackLines[1] = { line = data.line, added = false, isResearching = false }
+                end
+                startResearchItem(craftSkill, fallbackLines, 1, j, data)
+                return
             end
         end
     end
@@ -411,32 +427,34 @@ function Research.Initialize()
     LeoTrainer.missingKnowledge = {}
 
     for _, char in pairs(charList) do
-        local charId = LeoTrainer.GetCharacterId(char)
-        if LeoTrainer.data.trackedTraits[charId] == nil then
-            LeoTrainer.data.trackedTraits[charId] = {}
-        end
-        if not LeoTrainer.data.fillSlot[charId] then
-            LeoTrainer.data.fillSlot[charId] = {}
-        end
-        for _, craftId in pairs(LeoAltholic.craftResearch) do
-            LeoTrainer.data.trackedTraits[charId][craftId] = LeoTrainer.data.trackedTraits[charId][craftId] or false
-            LeoTrainer.data.fillSlot[charId][craftId] = LeoTrainer.data.fillSlot[charId][craftId] or false
-        end
+        local charKey = LeoTrainer.GetCharacterId(char)
+        if charKey then
+            if LeoTrainer.data.trackedTraits[charKey] == nil then
+                LeoTrainer.data.trackedTraits[charKey] = {}
+            end
+            if not LeoTrainer.data.fillSlot[charKey] then
+                LeoTrainer.data.fillSlot[charKey] = {}
+            end
+            for _, craftId in pairs(LeoAltholic.craftResearch) do
+                LeoTrainer.data.trackedTraits[charKey][craftId] = LeoTrainer.data.trackedTraits[charKey][craftId] or false
+                LeoTrainer.data.fillSlot[charKey][craftId] = LeoTrainer.data.fillSlot[charKey][craftId] or false
+            end
 
-        for _, craft in pairs(LeoAltholic.craftResearch) do
-            if LeoTrainer.knowledge[craft] == nil then LeoTrainer.knowledge[craft] = {} end
-            if LeoTrainer.missingKnowledge[craft] == nil then LeoTrainer.missingKnowledge[craft] = {} end
-            for line = 1, GetNumSmithingResearchLines(craft) do
-                if LeoTrainer.knowledge[craft][line] == nil then LeoTrainer.knowledge[craft][line] = {} end
-                if LeoTrainer.missingKnowledge[craft][line] == nil then LeoTrainer.missingKnowledge[craft][line] = {} end
-                local _, _, numTraits = GetSmithingResearchLineInfo(craft, line)
-                for trait = 1, numTraits do
-                    if LeoTrainer.knowledge[craft][line][trait] == nil then LeoTrainer.knowledge[craft][line][trait] = {} end
-                    if LeoTrainer.missingKnowledge[craft][line][trait] == nil then LeoTrainer.missingKnowledge[craft][line][trait] = {} end
-                    if LeoTrainer.IsTraitKnownOrFinished(char, craft, line, trait) then
-                        table.insert(LeoTrainer.knowledge[craft][line][trait], charId)
-                    else
-                        table.insert(LeoTrainer.missingKnowledge[craft][line][trait], charId)
+            for _, craft in pairs(LeoAltholic.craftResearch) do
+                if LeoTrainer.knowledge[craft] == nil then LeoTrainer.knowledge[craft] = {} end
+                if LeoTrainer.missingKnowledge[craft] == nil then LeoTrainer.missingKnowledge[craft] = {} end
+                for line = 1, GetNumSmithingResearchLines(craft) do
+                    if LeoTrainer.knowledge[craft][line] == nil then LeoTrainer.knowledge[craft][line] = {} end
+                    if LeoTrainer.missingKnowledge[craft][line] == nil then LeoTrainer.missingKnowledge[craft][line] = {} end
+                    local _, _, numTraits = GetSmithingResearchLineInfo(craft, line)
+                    for trait = 1, numTraits do
+                        if LeoTrainer.knowledge[craft][line][trait] == nil then LeoTrainer.knowledge[craft][line][trait] = {} end
+                        if LeoTrainer.missingKnowledge[craft][line][trait] == nil then LeoTrainer.missingKnowledge[craft][line][trait] = {} end
+                        if LeoTrainer.IsTraitKnownOrFinished(char, craft, line, trait) then
+                            table.insert(LeoTrainer.knowledge[craft][line][trait], charKey)
+                        else
+                            table.insert(LeoTrainer.missingKnowledge[craft][line][trait], charKey)
+                        end
                     end
                 end
             end

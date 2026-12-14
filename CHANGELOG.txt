@@ -1,6 +1,20 @@
 LeoTrainer Changelog
 ====================
 
+v2.3.1 (2026-12-13)
+-------------------
+
+- Fixed compatibility with original Leo's Altholic and Leo's Altholic (Fix), which track characters by name instead of Character ID.
+
+- Automatically converts any name-based entries in SavedVariables to Character IDs so your settings, craft queue, and bank reservations stay lined up.
+
+- Fixed an issue where crafting and auto-research could get skipped on alts because of ID/name mismatches.
+
+- Fixed a base-game UI error (`CraftingSmithingExtractSlotAnimation.lua`) that could pop up when switching to the Creation tab at a crafting station.
+
+- Added safety checks so incomplete character data from Leo's Altholic won't cause Lua errors.
+
+
 v2.3.0 (2026-12-13)
 -------------------
 
