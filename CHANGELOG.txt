@@ -1,9 +1,13 @@
 LeoTrainer Changelog
 ====================
 
+v2.3.2 (2026-12-13)
+-------------------
+- Station re-entry fix: Fixed an issue where exiting and re-entering the same crafting station could skip auto-crafting.
+
+
 v2.3.1 (2026-12-13)
 -------------------
-
 - Fixed compatibility with original Leo's Altholic and Leo's Altholic (Fix), which track characters by name instead of Character ID.
 
 - Automatically converts any name-based entries in SavedVariables to Character IDs so your settings, craft queue, and bank reservations stay lined up.
@@ -17,7 +21,6 @@ v2.3.1 (2026-12-13)
 
 v2.3.0 (2026-12-13)
 -------------------
-
 - No longer requires FCO ItemSaver: LeoTrainer now tracks and reserves crafted research items on its own, so your alts grab their own gear and won't poach items meant for another character.
 
 - Plays nice with PersonalAssistant & Lazy Writ Crafter: Fixed conflicts where PersonalAssistant would kick you out of a crafting station before LeoTrainer finished, or clash with LeoTrainer at the bank.

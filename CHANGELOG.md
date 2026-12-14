@@ -1,5 +1,9 @@
 # LeoTrainer Changelog
 
+## v2.3.2 (2026-12-13)
+
+* **Station re-entry fix:** Fixed an issue where exiting and re-entering the same crafting station could skip auto-crafting.
+
 ## v2.3.1 (2026-12-13)
 
 * **Leo's Altholic compatibility:** Fixed compatibility with original Leo's Altholic and Leo's Altholic (Fix), which track characters by name instead of Character ID.

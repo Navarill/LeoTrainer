@@ -284,11 +284,12 @@ function LeoTrainer.continueAtStation(craftSkill)
 end
 
 function LeoTrainer.stationEnter(craftSkill, sameStation)
-    if sameStation then return end
+    if sameStation and inStation then return end
     if not LeoTrainer.IsInUsableStation() then
         LeoTrainer.craft.TryWritCreator(craftSkill)
         return
     end
+    inStation = true
 
     if WritCreater then
         EVENT_MANAGER:UnregisterForEvent(WritCreater.name, EVENT_CRAFT_COMPLETED)
@@ -303,6 +304,7 @@ function LeoTrainer.stationEnter(craftSkill, sameStation)
 end
 
 function LeoTrainer.stationExit(_, craftSkill)
+    inStation = false
     EVENT_MANAGER:UnregisterForEvent(LeoTrainer.name, EVENT_CRAFT_COMPLETED)
     if WritCreater then
         EVENT_MANAGER:UnregisterForEvent(WritCreater.name, EVENT_CRAFTING_STATION_INTERACT)
