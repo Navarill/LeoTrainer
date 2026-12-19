@@ -1,4 +1,5 @@
 local initialized = false
+local inStation = false
 
 function LeoTrainer.GetItemUniqueIdString(bagId, slotIndex)
     if not bagId or not slotIndex then return nil end
