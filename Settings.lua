@@ -168,6 +168,14 @@ function LeoTrainer.SettingsMenu:CreatePanel()
         },
         {
             type = "checkbox",
+            name = "Auto-exit station when finished",
+            tooltip = "Automatically close the crafting station after LeoTrainer finishes its queued research, deconstruction, or crafting.",
+            default = false,
+            getFunc = function() return LeoTrainer.settings.autoExit end,
+            setFunc = function(value) LeoTrainer.settings.autoExit = value end,
+        },
+        {
+            type = "checkbox",
             name = "Account-wide settings",
             tooltip = "Share settings across all characters on this server. Disable to use per-character settings.",
             default = true,

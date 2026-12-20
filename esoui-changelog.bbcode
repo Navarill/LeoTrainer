@@ -1,3 +1,11 @@
+[B]v2.3.4 (2026-12-19)[/B]
+[LIST]
+[*][B]Clean crafting station flow:[/B] Removed all event hijacking and third-party hooks targeting Lazy Writ Crafter, LibLazyCrafting, and PersonalAssistant Worker so they run natively in their own order.
+[*][B]Smarter station coordination:[/B] Stays out of the way when LeoTrainer has no queued work at a station; when it does, waits for Lazy Writ Crafter and PersonalAssistant Worker to finish before running its stages without blocking manual Esc.
+[*][B]Optional auto-exit setting:[/B] Added an opt-in "Auto-exit station when finished" option in Settings (off by default).
+[*][B]Mid-craft Esc re-entry fix:[/B] Fixed a race condition where exiting mid-craft and re-entering the same station could immediately close the station before crafting remaining items.
+[/LIST]
+
 [B]v2.3.3 (2026-12-19)[/B]
 [LIST]
 [*][B]Crafting pre-flight checks:[/B] Checks backpack space, base materials, trait stones, and style materials before crafting and logs the exact missing material instead of failing silently.

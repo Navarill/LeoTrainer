@@ -237,14 +237,6 @@ local function addItemsToLLC()
     Craft.isCrafting = false
 end
 
-function Craft.TryWritCreator(craftSkill)
-    if WritCreater then
-        EVENT_MANAGER:RegisterForEvent(WritCreater.name, EVENT_CRAFT_COMPLETED, WritCreater.craftCompleteHandler)
-        WritCreater.craftCheck(1, craftSkill)
-    end
-    LibLazyCrafting.craftInteract(1, craftSkill)
-end
-
 function Craft.StillHaveCraftToDo(craftSkill)
     local currentKey = LeoTrainer.GetCurrentCharacterKey and LeoTrainer.GetCurrentCharacterKey() or GetCurrentCharacterId()
     for _, data in pairs(LeoTrainer.data.craftQueue) do
@@ -253,6 +245,11 @@ function Craft.StillHaveCraftToDo(craftSkill)
     end
 
     return false
+end
+
+function Craft.HasAutoWork(craftSkill)
+    if craftSkill == CRAFTING_TYPE_ENCHANTING then return false end
+    return Craft.StillHaveCraftToDo(craftSkill)
 end
 
 function Craft.RemoveCraftedFromQueue(craftSkill)
@@ -268,8 +265,6 @@ function Craft.RemoveCraftedFromQueue(craftSkill)
 end
 
 function Craft.OnStationExit(craftSkill)
-    LeoTrainer.StopStationIdleWait()
-    LeoTrainer.SetPAAutoExitSuppressed(false)
     Craft.isCrafting = false
     Craft.RemoveCraftedFromQueue(craftSkill)
 end
@@ -279,7 +274,6 @@ function Craft.StartCraft(craftSkill)
     if craftSkill == nil then craftSkill = GetCraftingInteractionType() end
     addItemsToLLC()
     if not Craft.isCrafting then
-        LeoTrainer.SetPAAutoExitSuppressed(false)
         LeoTrainer.nextStage()
         return
     end
@@ -306,14 +300,10 @@ function Craft.OnStationEnter(craftSkill)
     Craft.isCrafting = false
 
     if Craft.StillHaveCraftToDo(craftSkill) and LeoTrainer.settings.craft.auto then
-        LeoTrainer.SetPAAutoExitSuppressed(true)
-        LeoTrainer.WaitForStationIdle(craftSkill, function()
-            Craft.StartCraft(craftSkill)
-        end)
+        Craft.StartCraft(craftSkill)
         return
     end
 
-    LeoTrainer.SetPAAutoExitSuppressed(false)
     LeoTrainer.nextStage()
 end
 
