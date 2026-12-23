@@ -1,3 +1,12 @@
+[B]v2.3.6 (2026-12-23)[/B]
+[LIST]
+[*][B]PersonalAssistant Worker refine fix:[/B] Fixed a timing conflict when refining multiple raw stacks with PersonalAssistant Worker that could trigger repeat refine loops or close the bench mid-research. LeoTrainer now waits for PA Worker to finish all stacks, holds off PA's auto-close until LeoTrainer is done, and then exits the station.
+[*][B]Duplicate chat line fix:[/B] Stopped "Can be researched" and "Can be deconstructed" messages from printing twice per station visit.
+[*][B]Research fixes:[/B] Fixed a case where carrying two traits for the same item line could cause a research timeout alert on alts with multiple open slots, and cleaned up false timeout alerts when backing out with Esc mid-research.
+[*][B]Manual Craft All & queue fixes:[/B] Fixed manual "Craft All" failing with "pattern not found" when auto-craft is turned off, and stopped "Anyone" queue items from holding up alts who don't know the trait.
+[*][B]Deconstruct & bank fixes:[/B] Stopped auto-deconstruct from firing while another crafting animation is still running or sending an empty batch, and fixed a quick close/reopen hiccup in bank auto-deposit.
+[/LIST]
+
 [B]v2.3.5 (2026-12-22)[/B]
 [LIST]
 [*][B]Extraction animation UI fix:[/B] Added a short breather after Smithing deconstruction/refinement and Enchanting extraction so tab switches to Creation wait for the base-game animation to finish, preventing UI errors when running alongside PersonalAssistant Worker.

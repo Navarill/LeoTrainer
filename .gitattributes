@@ -2,3 +2,5 @@
 .gitattributes export-ignore
 .vscode export-ignore
 *.bbcode export-ignore
+CHANGELOG.md export-ignore
+project_notes.md export-ignore
